@@ -751,7 +751,7 @@ body{background:radial-gradient(circle at 10% 0%,rgba(37,99,235,.10),transparent
       const rawAssignments=assignments||[];
       const inchargeClasses=rawAssignments.filter(a=>a.subject==="__CLASS_INCHARGE__").map(a=>{
         const raw=String(a.class_name||"").trim().replace(/\s+/g," ");
-        const m=raw.match(/^(Pre-9th|9th|10th)\s*(?:\((Arts|Science)\)|(?:[-\/]?\s*)(Arts|Science))$/i);
+        const m=raw.match(/^(Pre-9th|9th|10th)\s*(?:\((Arts|Science|Computer)\)|(?:[-\/]?\s*)(Arts|Science|Computer))$/i);
         return m?{className:m[1],section:String(m[2]||m[3]).replace(/^./,c=>c.toUpperCase())}:{className:raw,section:""};
       });
       const teachingAssignments=rawAssignments.filter(a=>a.subject!=="__CLASS_INCHARGE__");
@@ -1073,7 +1073,7 @@ body{background:radial-gradient(circle at 10% 0%,rgba(37,99,235,.10),transparent
     const TPLS_CLASS_SUBJECTS={
       "play group":["English","Urdu","Math","Art","Bible"],
       "nursery":["English","Urdu","Math","Art","Bible"],
-      "prep":["English","Urdu","Math","Art"],
+      "prep":["English","Urdu","Math","Art","Bible"],
       "1st":["General Knowledge","General Science","English","Urdu","Bible","Math","Drawing"],
       "2nd":["Urdu","English","Math","General Science","Bible","Drawing","General Knowledge"],
       "3rd":["General Knowledge","Math","English","Urdu","General Science","Drawing"],
@@ -1086,8 +1086,10 @@ body{background:radial-gradient(circle at 10% 0%,rgba(37,99,235,.10),transparent
       "pre-9th (science)":["Ethic","Chemistry","Physics","Biology","Math","Urdu","English"],
       "9th (arts)":["Ethic","General Science","Education","Economics","Math","Urdu","English"],
       "9th (science)":["Ethic","Chemistry","Physics","Biology","Math","Urdu","English"],
+      "9th (computer)":["Ethic","Chemistry","Physics","Computer Science","Math","Urdu","English"],
       "10th (arts)":["P.S","General Science","Education","Economics","Math","Urdu","English"],
-      "10th (science)":["P.S","Chemistry","Physics","Biology","Math","Urdu","English"]
+      "10th (science)":["P.S","Chemistry","Physics","Biology","Math","Urdu","English"],
+      "10th (computer)":["P.S","Chemistry","Physics","Computer Science","Math","Urdu","English"]
     };
     const TPLS_SUBJECT_ALIASES={
       "eng":"English","english":"English","urdu":"Urdu","math":"Math","mathematics":"Math",
@@ -1099,7 +1101,7 @@ body{background:radial-gradient(circle at 10% 0%,rgba(37,99,235,.10),transparent
     };
     function normalizeCurriculumClass(value){
       let raw=String(value||"").trim().replace(/\s+/g," ");
-      const m=raw.match(/^(Pre-9th|9th|10th)\s*(?:\((Arts|Science)\)|[-\/]?\s*(Arts|Science))$/i);
+      const m=raw.match(/^(Pre-9th|9th|10th)\s*(?:\((Arts|Science|Computer)\)|[-\/]?\s*(Arts|Science|Computer))$/i);
       if(m) raw=`${m[1]} (${m[2]||m[3]})`;
       if(/^5(?:th|\s*five)$/i.test(raw)||/^class\s+five$/i.test(raw)) raw="5th";
       return raw.toLowerCase();
@@ -1126,14 +1128,14 @@ body{background:radial-gradient(circle at 10% 0%,rgba(37,99,235,.10),transparent
     }
     function assignedClasses(){return [...new Set(uniqueAssignments().map(a=>a.class_name).filter(Boolean))]}
     function classScopeMatchesStudent(scope,student){
-      const m=String(scope||"").match(/^(Pre-9th|9th|10th) \((Arts|Science)\)$/);
+      const m=String(scope||"").match(/^(Pre-9th|9th|10th) \((Arts|Science|Computer)\)$/);
       if(!m)return normalizeAssignedClass(student?.class_name)===normalizeAssignedClass(scope);
       return String(student?.class_name||"")===m[1] && String(student?.section||"").trim().toLowerCase()===m[2].toLowerCase();
     }
     function resultClasses(){return (teacherContext.inchargeClasses||[]).map(x=>x.section?`${x.className} (${x.section})`:x.className)}
     function normalizeResultClass(value){
       const raw=String(value||"").trim().replace(/\s+/g," ");
-      const m=raw.match(/^(Pre-9th|9th|10th)\s*(?:\((Arts|Science)\)|(?:[-\/]?\s*)(Arts|Science))$/i);
+      const m=raw.match(/^(Pre-9th|9th|10th)\s*(?:\((Arts|Science|Computer)\)|(?:[-\/]?\s*)(Arts|Science|Computer))$/i);
       if(m) return `${m[1]} ${String(m[2]||m[3]).replace(/^./,c=>c.toUpperCase())}`;
       return raw;
     }
@@ -1680,11 +1682,13 @@ body{background:radial-gradient(circle at 10% 0%,rgba(37,99,235,.10),transparent
           const existing=existingRows.get(String(row.subject));
           if(existing?.id){
             const {id,...updatePayload}=row;
-            const {error}=await client.from("teacher_student_results")
+            const {data:updatedRows,error}=await client.from("teacher_student_results")
               .update(updatePayload)
               .eq("id",existing.id)
-              .eq("teacher_id",currentTeacherId);
+              .eq("teacher_id",currentTeacherId)
+              .select("id");
             if(error)throw error;
+            if(!updatedRows?.length)throw new Error(`Could not update ${row.subject}. The saved result was not changed in the database. Please refresh and try again, or ask the administrator to check result-edit permissions.`);
           }else{
             const {id,...insertPayload}=row;
             const {error}=await client.from("teacher_student_results").insert(insertPayload);
