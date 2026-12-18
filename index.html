@@ -1140,10 +1140,26 @@ body{background:radial-gradient(circle at 10% 0%,rgba(37,99,235,.10),transparent
       return raw;
     }
     async function resultSubjectsForClass(scope){
+      // Read the same shared subject list that Admin Portal saves.
+      // This keeps custom subjects added by Admin available in result upload.
+      const classKey=normalizeCurriculumClass(scope);
+      if(client && classKey){
+        const {data,error}=await client.from("tpls_class_subjects")
+          .select("subjects")
+          .eq("class_key",classKey)
+          .maybeSingle();
+        if(error){
+          console.warn("Shared class subjects could not be loaded:",error);
+          throw new Error("Could not load the shared subject list. Ask the administrator to allow teachers to read the tpls_class_subjects table in Supabase.");
+        }
+        if(data && Array.isArray(data.subjects)){
+          return [...new Set(data.subjects.map(x=>String(x||"").trim()).filter(Boolean))];
+        }
+      }
+      // If Admin has not saved a shared list for this class yet, retain the
+      // built-in curriculum and then the teacher-assignment fallback.
       const subjects=curriculumSubjectsForClass(scope);
       if(subjects.length)return subjects;
-      // No invented curriculum: for a class not yet configured, fall back to
-      // the teacher assignments already stored for that exact class.
       return assignedSubjectsForClass(scope);
     }
     function refreshLessonSubjects(){fillSelect("lessonSubject",assignedSubjectsForClass($("lessonClass").value),"Select subject")}
@@ -1203,7 +1219,13 @@ body{background:radial-gradient(circle at 10% 0%,rgba(37,99,235,.10),transparent
         if($("resultBtn"))$("resultBtn").textContent="Save All Results";
         return;
       }
-      const subjects=await resultSubjectsForClass(cls);
+      let subjects=[];
+      try{
+        subjects=await resultSubjectsForClass(cls);
+      }catch(err){
+        container.innerHTML=`<div class="notice error">${escapeHtml(err.message||"Could not load class subjects.")}</div>`;
+        return;
+      }
       if(!subjects.length){
         container.innerHTML='<div class="notice error">No subjects have been configured for this Class Incharge class.</div>';
         return;
@@ -1334,7 +1356,14 @@ body{background:radial-gradient(circle at 10% 0%,rgba(37,99,235,.10),transparent
       if(!cls || !assessment){body.className="student-result-empty";body.textContent="Select a Class Incharge class and an assessment to view all students.";summary.innerHTML="<span>Select class and assessment</span>";window.__resultOverview=null;const b=$("downloadClassResultPdfBtn");if(b)b.disabled=true;return;}
       if(assessmentNeedsNumber(assessment) && assessmentNo===null){body.className="student-result-empty";body.textContent="Enter the assessment number to view results for that specific test.";summary.innerHTML=`<span>${escapeHtml(assessment)} number required</span>`;window.__resultOverview=null;const b=$("downloadClassResultPdfBtn");if(b)b.disabled=true;return;}
       const students=teacherContext.students.filter(s=>classScopeMatchesStudent(cls,s));
-      const subjects=await resultSubjectsForClass(cls);
+      let subjects=[];
+      try{
+        subjects=await resultSubjectsForClass(cls);
+      }catch(err){
+        body.className="student-result-empty";
+        body.textContent=err.message||"Could not load class subjects.";
+        return;
+      }
       if(!students.length){body.className="student-result-empty";body.textContent="No students are assigned to this Class Incharge class.";summary.innerHTML="<span>0 Students</span>";return;}
       let data=[];
       if(currentTeacherId && client){
